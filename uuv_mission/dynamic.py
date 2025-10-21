@@ -75,8 +75,83 @@ class Mission:
 
     @classmethod
     def from_csv(cls, file_name: str):
-        # You are required to implement this method
-        pass
+        import pandas as pd
+        from pathlib import Path
+        import os
+
+        tried = []
+
+        # Start with the raw path as provided
+        p = Path(file_name)
+        tried.append(str(p))
+
+        # If absolute and exists, use it
+        if p.is_absolute() and p.exists():
+            chosen = p
+        else:
+            chosen = None
+
+            # 1) Path relative to current working directory (what Jupyter uses when running the notebook)
+            cwd_candidate = Path(os.getcwd()) / file_name
+            tried.append(str(cwd_candidate))
+            if cwd_candidate.exists():
+                chosen = cwd_candidate
+
+            # 2) Try to find repo root by searching upwards from cwd for a 'uuv_mission' folder
+            if chosen is None:
+                psearch = Path(os.getcwd())
+                repo_root_found = None
+                for _ in range(20):
+                    if (psearch / 'uuv_mission').exists():
+                        repo_root_found = psearch
+                        break
+                    if psearch.parent == psearch:
+                        break
+                    psearch = psearch.parent
+                if repo_root_found is not None:
+                    candidate = repo_root_found / file_name
+                    tried.append(str(candidate))
+                    if candidate.exists():
+                        chosen = candidate
+                    else:
+                        candidate2 = repo_root_found / 'data' / Path(file_name).name
+                        tried.append(str(candidate2))
+                        if candidate2.exists():
+                            chosen = candidate2
+
+            # 3) Fallback to module-based repo root (this file's parent parent)
+            if chosen is None:
+                try:
+                    module_repo_root = Path(__file__).resolve().parents[1]
+                    candidate = module_repo_root / file_name
+                    tried.append(str(candidate))
+                    if candidate.exists():
+                        chosen = candidate
+                    else:
+                        candidate2 = module_repo_root / 'data' / Path(file_name).name
+                        tried.append(str(candidate2))
+                        if candidate2.exists():
+                            chosen = candidate2
+                except Exception:
+                    # if __file__ isn't available for some reason, ignore
+                    pass
+
+        if chosen is None or not Path(chosen).exists():
+            raise FileNotFoundError(
+                f"Mission CSV not found. Tried the following paths:\n" + "\n".join(tried)
+            )
+
+        df = pd.read_csv(chosen)
+
+        # Expect columns 'reference', 'cave_height', 'cave_depth'
+        if not {'reference', 'cave_height', 'cave_depth'}.issubset(df.columns):
+            raise ValueError("CSV must contain 'reference', 'cave_height' and 'cave_depth' columns")
+
+        reference = df['reference'].to_numpy()
+        cave_height = df['cave_height'].to_numpy()
+        cave_depth = df['cave_depth'].to_numpy()
+
+        return cls(reference, cave_height, cave_depth)
 
 
 class ClosedLoop:
@@ -94,10 +169,26 @@ class ClosedLoop:
         actions = np.zeros(T)
         self.plant.reset_state()
 
+        # If the controller has a reset method, call it
+        if hasattr(self.controller, 'reset'):
+            try:
+                self.controller.reset()
+            except Exception:
+                pass
+
         for t in range(T):
             positions[t] = self.plant.get_position()
             observation_t = self.plant.get_depth()
-            # Call your controller here
+
+            # Compute control action using the provided controller interface.
+            # Controller may implement a `compute(reference, observation)` method
+            if hasattr(self.controller, 'compute'):
+                actions[t] = float(self.controller.compute(mission.reference[t], observation_t))
+            else:
+                # If controller is a callable, call it directly with (reference, observation)
+                actions[t] = float(self.controller(mission.reference[t], observation_t))
+
+            # Apply action and disturbance to the plant
             self.plant.transition(actions[t], disturbances[t])
 
         return Trajectory(positions)
