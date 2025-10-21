@@ -75,6 +75,7 @@ class Mission:
 
     @classmethod
     def from_csv(cls, file_name: str):
+<<<<<<< HEAD
         import pandas as pd
         df = pd.read_csv(file_name)
 
@@ -87,6 +88,10 @@ class Mission:
         cave_depth = df['cave_depth'].to_numpy()
 
         return cls(reference, cave_height, cave_depth)
+=======
+        # You are required to implement this method
+        pass
+>>>>>>> origin/main
 
 
 class ClosedLoop:
@@ -103,16 +108,20 @@ class ClosedLoop:
         positions = np.zeros((T, 2))
         actions = np.zeros(T)
         self.plant.reset_state()
+<<<<<<< HEAD
         # If the controller has a reset method, call it
         if hasattr(self.controller, 'reset'):
             try:
                 self.controller.reset()
             except Exception:
                 pass
+=======
+>>>>>>> origin/main
 
         for t in range(T):
             positions[t] = self.plant.get_position()
             observation_t = self.plant.get_depth()
+<<<<<<< HEAD
             # Compute control action using the provided controller interface.
             # Controller may implement a `compute(reference, observation)` method
             if hasattr(self.controller, 'compute'):
@@ -122,6 +131,9 @@ class ClosedLoop:
                 actions[t] = float(self.controller(mission.reference[t], observation_t))
 
             # Apply action and disturbance to the plant
+=======
+            # Call your controller here
+>>>>>>> origin/main
             self.plant.transition(actions[t], disturbances[t])
 
         return Trajectory(positions)
